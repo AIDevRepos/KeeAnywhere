@@ -87,15 +87,23 @@ namespace KeeAnywhere
             var networkException = exceptions.FirstOrDefault(e => e is HttpRequestException || e is WebException || e is SocketException);
             // HttpClient reports a timeout as TaskCanceledException
             var timeoutException = exceptions.FirstOrDefault(e => e is TaskCanceledException || e is TimeoutException);
+            var clientException = exceptions.FirstOrDefault(IsGoogleOAuthClientError);
             var authException = exceptions.FirstOrDefault(IsAuthorizationError);
             var azureAuthException = exceptions.FirstOrDefault(IsAzureAuthenticationError);
 
-            if (authException != null)
+            if (clientException != null)
+            {
+                message = "Google rejected the OAuth application credentials (invalid_client, deleted_client or unauthorized_client)." +
+                          Environment.NewLine + Environment.NewLine +
+                          "Use a KeeAnywhere-GDrive build configured with a valid Google OAuth desktop client. Re-authorizing with the same invalid client will not help.";
+                summary = clientException.GetType().Name;
+            }
+            else if (authException != null)
             {
                 // e.g. expired or revoked token (#106)
                 message = "The authorization of this account is no longer valid (e.g. expired, revoked or the password was changed)." +
                           Environment.NewLine + Environment.NewLine +
-                          "Please re-authorize the account: go to 'Tools - KeeAnywhere Settings - Accounts', select the account and click 'Check'.";
+                          "Please re-authorize the account: go to 'Tools - KeeAnywhere-GDrive Settings - Accounts', select the account and click 'Check'.";
                 summary = authException.GetType().Name;
             }
             else if (azureAuthException != null)
@@ -131,6 +139,16 @@ namespace KeeAnywhere
             }
 
             return message + Environment.NewLine + Environment.NewLine + "(" + summary + ")";
+        }
+
+        private static bool IsGoogleOAuthClientError(Exception ex)
+        {
+            var tokenException = ex as Google.Apis.Auth.OAuth2.Responses.TokenResponseException;
+            if (tokenException == null || tokenException.Error == null) return false;
+            var code = tokenException.Error.Error;
+            return string.Equals(code, "invalid_client", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(code, "deleted_client", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(code, "unauthorized_client", StringComparison.OrdinalIgnoreCase);
         }
 
         // OAuth based providers: the (refresh) token is invalid, so the account has to be re-authorized.

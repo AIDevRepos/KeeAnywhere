@@ -16,8 +16,27 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
       - name: Restore dependencies
         run: msbuild KeeAnywhere.sln -t:restore -p:RestorePackagesConfig=true
-      - name: Build DLL and PLGX
-        run: msbuild KeeAnywhere.sln /p:Configuration=Release /t:Clean,Build /fl /flp:logfile=build.log
+      - name: Verify release rejects dummy OAuth credentials
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Check the actual release MSBuild target, without real OAuth credentials.
+          & msbuild KeeAnywhere/KeeAnywhere.csproj /p:Configuration=Release /t:ValidateGoogleDriveApiKeys /nologo /v:minimal
+          if ($LASTEXITCODE -eq 0) { throw 'Release unexpectedly accepted dummy OAuth credentials' }
+          Write-Host 'Release rejected dummy credentials as expected'
+          # Test valid-shaped synthetic desktop configuration and invalid/absent keys, with no network calls.
+          $script = Join-Path $PWD 'Configure-GoogleDriveOAuth.ps1'
+          $temp = Join-Path $env:RUNNER_TEMP 'GDriveOAuthValidation'
+          New-Item -ItemType Directory -Force $temp | Out-Null
+          $keys = Join-Path $temp 'ApiKeys.cs'
+          $json = Join-Path $temp 'desktop.json'
+          '{"installed":{"client_id":"123456-test.apps.googleusercontent.com","client_secret":"test-only-synthetic"}}' | Set-Content -Encoding UTF8 $json
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script -ApiKeysPath $keys -ClientJson $json
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic desktop client import failed' }
+          & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script -ApiKeysPath $keys
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic credential validation failed' }
+      - name: Build DLL and PLGX (dummy-key CI only)
+        run: msbuild KeeAnywhere.sln /p:Configuration=Release /p:AllowDummyGoogleOAuth=true /t:Clean,Build /fl /flp:logfile=build.log
       - name: Run upstream regression tests adapted for Google Drive
         run: dotnet test KeeAnywhere.Tests/KeeAnywhere.Tests.csproj --configuration Release --no-build
       - name: Verify resource identity and excluded DLLs
@@ -49,7 +68,22 @@ jobs:
                       var oidc = Assembly.Load("IdentityModel.OidcClient");
                       var options = Activator.CreateInstance(oidc.GetType("IdentityModel.OidcClient.OidcClientOptions", true));
                       if (options == null) throw new Exception("OIDC options could not be instantiated");
-                      Console.WriteLine("Actual plugin assembly resolver and OIDC constructor passed");
+                      // Exercise the same error-message path as an offline-cache refresh failure.
+                      var responseAssembly = Assembly.Load("Google.Apis.Auth");
+                      var responseType = responseAssembly.GetType("Google.Apis.Auth.OAuth2.Responses.TokenErrorResponse", true);
+                      var exceptionType = responseAssembly.GetType("Google.Apis.Auth.OAuth2.Responses.TokenResponseException", true);
+                      var messageMethod = plugin.GetType("KeeAnywhere.ErrorMessageService", true).GetMethod("GetUserMessage");
+                      foreach (var code in new[] { "invalid_client", "deleted_client", "unauthorized_client", "invalid_grant" })
+                      {
+                          var response = Activator.CreateInstance(responseType);
+                          responseType.GetProperty("Error").SetValue(response, code, null);
+                          var exception = (Exception)Activator.CreateInstance(exceptionType, new[] { response });
+                          var message = (string)messageMethod.Invoke(null, new object[] { exception });
+                          var expected = code == "invalid_grant" ? "re-authorize the account" : "OAuth application credentials";
+                          if (message.IndexOf(expected, StringComparison.OrdinalIgnoreCase) < 0)
+                              throw new Exception("Incorrect OAuth diagnosis for " + code);
+                      }
+                      Console.WriteLine("Actual plugin assembly resolver, OIDC constructor and OAuth error classification passed");
                       return 0;
                   }
                   catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -73,9 +107,9 @@ jobs:
           $zip = (Get-ChildItem packages/7-Zip.CommandLine.*/tools/7za.exe | Select-Object -First 1).FullName
           if (-not $zip) { throw '7za.exe missing' }
           $version = (Select-String -Path KeeAnywhere/Properties/AssemblyInfo.cs -Pattern '^\[assembly: AssemblyInformationalVersion\("([^"]+)"\)\]').Matches[0].Groups[1].Value
-          Copy-Item KeeAnywhere/bin/Release/KeeAnywhere.plgx "$out/KeeAnywhere-GDrive-$version.plgx"
+          Copy-Item KeeAnywhere/bin/Release/KeeAnywhere.plgx "$out/KeeAnywhere-GDrive-$version-dummy-keys.plgx"
           Push-Location KeeAnywhere/bin/Release
-          & $zip a -tzip "$out/KeeAnywhere-GDrive-$version.zip" '-x!*.plgx' '-x!*.pdb' '-x!*.xml' '-x!*.config' '-x!KeePass.*'
+          & $zip a -tzip "$out/KeeAnywhere-GDrive-$version-dummy-keys.zip" '-x!*.plgx' '-x!*.pdb' '-x!*.xml' '-x!*.config' '-x!KeePass.*'
           $code = $LASTEXITCODE
           Pop-Location
           if ($code -ne 0) { throw 'ZIP failed' }

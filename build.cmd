@@ -1,62 +1,36 @@
 @echo off
-set version=2.4.0-beta.3
-set zip="packages\7-Zip.CommandLine.18.1.0\tools\7za.exe"
-set msbuildcmd="C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsMSBuildCmd.bat"
-
-if not exist %msbuildcmd% goto error
-call %msbuildcmd%
-
-:cleanup
-if not exist build mkdir build
-del /s /f /q build\*
-
+setlocal
+cd /d "%~dp0"
+set "zip=packages\7-Zip.CommandLine.18.1.0\tools\7za.exe"
+set "vswhere=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%vswhere%" goto error
+for /f "usebackq delims=" %%I in (`"%vswhere%" -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe`) do if not defined msbuild set "msbuild=%%I"
+if not defined msbuild goto error
+if not "%~1"=="" (
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0Configure-GoogleDriveOAuth.ps1" -ClientJson "%~1"
+    if errorlevel 1 goto error
+) else (
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0Configure-GoogleDriveOAuth.ps1"
+    if errorlevel 1 goto error
+)
+for /f "tokens=2 delims=^"" %%V in ('findstr /L /C:"AssemblyInformationalVersion(" KeeAnywhere\Properties\AssemblyInfo.cs') do set "version=%%V"
+if not defined version goto error
 if not exist build\dist mkdir build\dist
-
-:build
-rem restore NuGet packages (packages.config) via MSBuild
-msbuild KeeAnywhere.sln -t:restore -p:RestorePackagesConfig=true
-if %errorlevel% NEQ 0 goto error
-msbuild KeeAnywhere.sln /p:Configuration=Release /t:Clean,Build /fl /flp:logfile=build\build.log
-if %errorlevel% NEQ 0 goto error
-
-:test
+"%msbuild%" KeeAnywhere.sln -t:restore -p:RestorePackagesConfig=true
+if errorlevel 1 goto error
+"%msbuild%" KeeAnywhere.sln /p:Configuration=Release /t:Clean,Build /fl /flp:logfile=build\build.log
+if errorlevel 1 goto error
 dotnet test KeeAnywhere.Tests\KeeAnywhere.Tests.csproj --configuration Release --no-build
-if %errorlevel% NEQ 0 goto error
-
-:package_plgx
-copy KeeAnywhere\bin\Release\KeeAnywhere.plgx build\dist\KeeAnywhere-%version%.plgx
-if %errorlevel% NEQ 0 goto error
-
-:package_zip
-cd KeeAnywhere\bin\Release
-..\..\..\%zip% a -tzip ..\..\..\build\dist\KeeAnywhere-%version%.zip -x!*.plgx -x!*.pdb -x!*.xml -x!*.config -x!KeePass.*
-rem check the result of 7-Zip, not of the following cd
-set ziperror=%errorlevel%
-cd ..\..\..
-if %ziperror% NEQ 0 goto error
-
-:package_chocolatey
-xcopy /s /i chocolatey build\chocolatey
-if %errorlevel% NEQ 0 goto error
-rem the Chocolatey package contains the DLL version (content of the ZIP file)
-%zip% x build\dist\KeeAnywhere-%version%.zip -obuild\chocolatey\tools\KeeAnywhere
-if %errorlevel% NEQ 0 goto error
-choco pack build\chocolatey\keepass-plugin-keeanywhere.nuspec --version %version% --outputdirectory build\dist  
-if %errorlevel% NEQ 0 goto error
-
-:final
-goto end
-
+if errorlevel 1 goto error
+copy /Y KeeAnywhere\bin\Release\KeeAnywhere.plgx "build\dist\KeeAnywhere-GDrive-%version%.plgx" >nul
+if errorlevel 1 goto error
+pushd KeeAnywhere\bin\Release
+..\..\..\%zip% a -tzip "..\..\..\build\dist\KeeAnywhere-GDrive-%version%.zip" -x!*.plgx -x!*.pdb -x!*.xml -x!*.config -x!KeePass.*
+set "ziperror=%errorlevel%"
+popd
+if not "%ziperror%"=="0" goto error
+echo Built local DLL ZIP and PLGX in build\dist.
+exit /b 0
 :error
-echo !
-echo !
-echo !
-echo Fehler im Buildvorgang
-echo !
-echo !
-echo !
-pause
+echo Build failed. See the error above.
 exit /b 1
-
-:end
-pause

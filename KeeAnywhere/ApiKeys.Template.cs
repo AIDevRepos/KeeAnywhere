@@ -6,7 +6,8 @@
     /// <remarks>
     ///     ApiKeys.cs is NOT under version control (.gitignore). It is created from
     ///     ApiKeys.Template.cs on first build (dummy values). For release builds put the
-    ///     real keys into ApiKeys.cs - never into ApiKeys.Template.cs.
+    ///     real Google keys into ApiKeys.cs - never into ApiKeys.Template.cs.
+    ///     On this branch build.cmd can import an authorized local desktop-client JSON.
     /// </remarks>
     internal static class ApiKeys
     {

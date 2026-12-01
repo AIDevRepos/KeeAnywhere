@@ -381,6 +381,11 @@
     <Copy SourceFiles="$(MSBuildProjectDirectory)\ApiKeys.Template.cs" DestinationFiles="$(MSBuildProjectDirectory)\ApiKeys.cs" />
     <Message Importance="high" Text="ApiKeys.cs created from ApiKeys.Template.cs (dummy keys)." />
   </Target>
+  <!-- Release builds for actual use must not silently compile the placeholder client.
+       The candidate CI explicitly opts into dummy-key compile/test mode only. -->
+  <Target Name="ValidateGoogleDriveApiKeys" BeforeTargets="CoreCompile" DependsOnTargets="CreateApiKeysFromTemplate" Condition="'$(Configuration)' == 'Release' And '$(AllowDummyGoogleOAuth)' != 'true'">
+    <Exec Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\Configure-GoogleDriveOAuth.ps1&quot; -ApiKeysPath &quot;$(MSBuildProjectDirectory)\ApiKeys.cs&quot;" />
+  </Target>
   <Target Name="EnsureNoAnalyzers" BeforeTargets="PrepareForBuild">
     <Error Condition="'@(Analyzer)' != ''" Text="Analyzer items found in KeeAnywhere.csproj (added by NuGet, e.g. when updating AWSSDK.S3): @(Analyzer). Remove them - the PLGX contains the csproj and KeePass on Mono fails to load the plugin because of the missing analyzer files (#18). See BUILD.md." />
   </Target>
