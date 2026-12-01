@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 using KeeAnywhere.Backup;
 using KeeAnywhere.Configuration;
 using KeeAnywhere.StorageProviders;
-using KeeAnywhere.StorageProviders.AmazonS3;
+using KeeAnywhere.StorageProviders.GoogleDrive;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace KeeAnywhere.Tests
@@ -26,8 +26,8 @@ namespace KeeAnywhere.Tests
             typeof(ConfigurationService).GetProperty("PluginConfiguration").SetValue(configService,
                 new PluginConfiguration { BackupToLocalFolder = _backupRoot });
 
-            var uri = new StorageUri(StorageUri.BuildUriString(StorageType.Dropbox, "Account", "Database.kdbx"));
-            _provider = new BackupProvider(new AmazonS3StorageProvider(new AccountConfiguration()), uri, configService);
+            var uri = new StorageUri(StorageUri.BuildUriString(StorageType.GoogleDrive, "Account", "Database.kdbx"));
+            _provider = new BackupProvider(new GoogleDriveStorageProvider(new AccountConfiguration()), uri, configService);
         }
 
         [TestCleanup]
@@ -40,7 +40,7 @@ namespace KeeAnywhere.Tests
         [TestMethod]
         public void GetBackupFolder_RootFolder_IsAccountFolder()
         {
-            Assert.AreEqual(Path.Combine(_backupRoot, "dropbox - Account"), _provider.GetBackupFolder("Database.kdbx"));
+            Assert.AreEqual(Path.Combine(_backupRoot, "gdrive - Account"), _provider.GetBackupFolder("Database.kdbx"));
         }
 
         [TestMethod]
@@ -50,8 +50,8 @@ namespace KeeAnywhere.Tests
             var work = _provider.GetBackupFolder("Work/Passwords.kdbx");
             var home = _provider.GetBackupFolder("Home/Passwords.kdbx");
 
-            Assert.AreEqual(Path.Combine(_backupRoot, "dropbox - Account", "Work"), work);
-            Assert.AreEqual(Path.Combine(_backupRoot, "dropbox - Account", "Home"), home);
+            Assert.AreEqual(Path.Combine(_backupRoot, "gdrive - Account", "Work"), work);
+            Assert.AreEqual(Path.Combine(_backupRoot, "gdrive - Account", "Home"), home);
             Assert.IsTrue(Directory.Exists(work));
         }
 
@@ -60,13 +60,13 @@ namespace KeeAnywhere.Tests
         {
             var folder = _provider.GetBackupFolder("../../Database.kdbx");
 
-            StringAssert.StartsWith(Path.GetFullPath(folder), Path.Combine(_backupRoot, "dropbox - Account") + Path.DirectorySeparatorChar);
+            StringAssert.StartsWith(Path.GetFullPath(folder), Path.Combine(_backupRoot, "gdrive - Account") + Path.DirectorySeparatorChar);
         }
 
         [TestMethod]
         public void GetBackupFolder_InvalidCharsInFolder_AreMasked()
         {
-            Assert.AreEqual(Path.Combine(_backupRoot, "dropbox - Account", "a_b"), _provider.GetBackupFolder("a:b/Database.kdbx"));
+            Assert.AreEqual(Path.Combine(_backupRoot, "gdrive - Account", "a_b"), _provider.GetBackupFolder("a:b/Database.kdbx"));
         }
 
         [DataTestMethod]

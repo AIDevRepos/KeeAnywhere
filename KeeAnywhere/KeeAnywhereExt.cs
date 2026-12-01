@@ -87,14 +87,14 @@ namespace KeeAnywhere
             // Initialize KeePass-Resource Service
             _kpResources = new KpResources(_host);
 
-            // Add "Open from Cloud Drive..." to File\Open menu.
+            // Add "Open from KeeAnywhere-GDrive..." to File\Open menu.
             var fileMenu = _host.MainWindow.MainMenu.Items["m_menuFile"] as ToolStripMenuItem;
             if (fileMenu != null)
             {
                 var openMenu = fileMenu.DropDownItems["m_menuFileOpen"] as ToolStripMenuItem;
                 if (openMenu != null)
                 {
-                    _tsOpenFromCloudDrive = new ToolStripMenuItem("Open from Cloud Drive...",
+                    _tsOpenFromCloudDrive = new ToolStripMenuItem("Open from KeeAnywhere-GDrive...",
                         PluginResources.KeeAnywhere_16x16);
                     _tsOpenFromCloudDrive.Click += OnOpenFromCloudDrive;
                     ApplyShortcut();
@@ -106,12 +106,12 @@ namespace KeeAnywhere
                 {
                     var index = saveMenu.DropDownItems.IndexOfKey("m_menuFileSaveAsSep0");
 
-                    _tsSaveToCloudDrive = new ToolStripMenuItem("Save to Cloud Drive...",
+                    _tsSaveToCloudDrive = new ToolStripMenuItem("Save to KeeAnywhere-GDrive...",
                         PluginResources.KeeAnywhere_16x16);
                     _tsSaveToCloudDrive.Click += OnSaveToCloudDrive;
                     saveMenu.DropDownItems.Insert(index, _tsSaveToCloudDrive);
 
-                    _tsSaveCopyToCloudDrive = new ToolStripMenuItem("Save Copy to Cloud Drive...",
+                    _tsSaveCopyToCloudDrive = new ToolStripMenuItem("Save Copy to KeeAnywhere-GDrive...",
                         PluginResources.KeeAnywhere_16x16);
                     _tsSaveCopyToCloudDrive.Click += OnSaveToCloudDrive;
                     saveMenu.DropDownItems.Add(_tsSaveCopyToCloudDrive);
@@ -133,7 +133,7 @@ namespace KeeAnywhere
             if (t == PluginMenuType.Main)
             {
                 // Add the menu option for configuration under Tools
-                var tsShowSettings = new ToolStripMenuItem("KeeAnywhere Settings...", PluginResources.KeeAnywhere_16x16);
+                var tsShowSettings = new ToolStripMenuItem("KeeAnywhere-GDrive Settings...", PluginResources.KeeAnywhere_16x16);
                 tsShowSettings.Click += OnShowSetting;
 
                 return tsShowSettings;
@@ -190,7 +190,7 @@ namespace KeeAnywhere
             if (_configService.Accounts.Any()) return true;
 
             var result = MessageService.Ask(
-                "At least one account is required to work with KeeAnywhere.\r\nWould you like to open KeeAnywhere Settings to create a new account?",
+                "At least one account is required to work with KeeAnywhere.\r\nWould you like to open KeeAnywhere-GDrive Settings to create a new account?",
                 "KeeAnywhere", MessageBoxButtons.YesNo);
 
             if (result == DialogResult.Yes)
@@ -275,18 +275,15 @@ namespace KeeAnywhere
 
             var names = new[] {
                 "Newtonsoft.Json",
-                "Microsoft.Graph.Core",
                 "Google.Apis",
                 "Google.Apis.Auth",
                 "Google.Apis.Core",
-                "Microsoft.Kiota.Abstractions",
                 "Microsoft.Bcl.AsyncInterfaces",
                 "System.Diagnostics.DiagnosticSource",
                 "System.Text.Json",
                 "System.Text.Encodings.Web",
                 "System.Runtime.CompilerServices.Unsafe",
                 "Microsoft.Extensions.Logging.Abstractions",
-                "System.Net.Http.WinHttpHandler"
             //    "System.Text.Encodings.Web",
             //    "System.Runtime.CompilerServices.Unsafe"
             };

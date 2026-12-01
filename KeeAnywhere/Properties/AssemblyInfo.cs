@@ -4,8 +4,8 @@ using System.Runtime.InteropServices;
 // General Information about an assembly is controlled through the following 
 // set of attributes. Change these attribute values to modify the information
 // associated with an assembly.
-[assembly: AssemblyTitle("KeeAnywhere")]
-[assembly: AssemblyDescription("A cloud storage provider plugin for KeePass")]
+[assembly: AssemblyTitle("KeeAnywhere-GDrive")]
+[assembly: AssemblyDescription("Lightweight Google Drive-only edition for KeePass 2.x")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("Daniel Bölts")]
 [assembly: AssemblyProduct("KeePass Plugin")]
@@ -33,4 +33,4 @@ using System.Runtime.InteropServices;
 //[assembly: AssemblyVersion("0.1.0.0")]
 [assembly: AssemblyVersion("2.4.0.0")]
 [assembly: AssemblyFileVersion("2.4.0.0")]
-[assembly: AssemblyInformationalVersion("2.4.0-beta.3")]
+[assembly: AssemblyInformationalVersion("2.4.0-beta.3-GDrive.1")]

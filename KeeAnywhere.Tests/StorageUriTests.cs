@@ -15,7 +15,7 @@ namespace KeeAnywhere.Tests
         [DataRow("100%.kdbx")]
         public void BuildUriString_PathRoundTrips(string path)
         {
-            var uri = new StorageUri(StorageUri.BuildUriString(StorageType.Dropbox, "My Account", path));
+            var uri = new StorageUri(StorageUri.BuildUriString(StorageType.GoogleDrive, "My Account", path));
 
             Assert.AreEqual(path, uri.GetPath());
             Assert.AreEqual("My Account", uri.GetAccountName());
@@ -24,7 +24,7 @@ namespace KeeAnywhere.Tests
         [TestMethod]
         public void BuildUriString_AccountNameWithPercent_RoundTrips()
         {
-            var uri = new StorageUri(StorageUri.BuildUriString(StorageType.Dropbox, "Account%41", "Database.kdbx"));
+            var uri = new StorageUri(StorageUri.BuildUriString(StorageType.GoogleDrive, "Account%41", "Database.kdbx"));
 
             Assert.AreEqual("Account%41", uri.GetAccountName());
         }
@@ -33,8 +33,8 @@ namespace KeeAnywhere.Tests
         public void BuildUriString_WithoutPercent_IsUnchanged()
         {
             // URLs of recent files, triggers and offline cache keys must not change
-            Assert.AreEqual("dropbox:///Account/Folder/Database.kdbx",
-                StorageUri.BuildUriString(StorageType.Dropbox, "Account", "Folder/Database.kdbx"));
+            Assert.AreEqual("gdrive:///Account/Folder/Database.kdbx",
+                StorageUri.BuildUriString(StorageType.GoogleDrive, "Account", "Folder/Database.kdbx"));
         }
     }
 }

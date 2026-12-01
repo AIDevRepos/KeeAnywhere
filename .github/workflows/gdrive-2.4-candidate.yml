@@ -1,0 +1,63 @@
+name: KeeAnywhere GDrive 2.4 candidate
+on:
+  push:
+    branches: [google-drive-only-2.4.0-beta.3]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Restore dependencies
+        run: msbuild KeeAnywhere.sln -t:restore -p:RestorePackagesConfig=true
+      - name: Build DLL and PLGX
+        run: msbuild KeeAnywhere.sln /p:Configuration=Release /t:Clean,Build /fl /flp:logfile=build.log
+      - name: Run upstream regression tests adapted for Google Drive
+        run: dotnet test KeeAnywhere.Tests/KeeAnywhere.Tests.csproj --configuration Release --no-build
+      - name: Verify resource identity and excluded DLLs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = (Resolve-Path 'KeeAnywhere/bin/Release').Path
+          $dll = Join-Path $dir 'KeeAnywhere.dll'
+          $asm = [Reflection.Assembly]::LoadFrom($dll)
+          if ($asm.GetManifestResourceNames() -notcontains 'KeeAnywhere.PluginResources.resources') { throw 'Plugin resource identity missing' }
+          $unwanted = Get-ChildItem $dir -Filter '*.dll' | Where-Object { $_.Name -match '^(AWSSDK\.|Azure\.Core|BouncyCastle|Box\.V2|Dropbox\.Api|Google\.Cloud\.Storage|Google\.Apis\.Storage|Kyrodan\.HiDrive|Microsoft\.Azure\.|Microsoft\.Graph|Microsoft\.Kiota)' }
+          if ($unwanted) { throw "Unexpected provider DLL: $($unwanted.Name -join ', ')" }
+          $oidc = [Reflection.Assembly]::LoadFrom((Join-Path $dir 'IdentityModel.OidcClient.dll'))
+          $options = [Activator]::CreateInstance($oidc.GetType('IdentityModel.OidcClient.OidcClientOptions', $true))
+          if ($null -eq $options) { throw 'OIDC options could not be instantiated' }
+      - name: Package candidate
+        run: |
+          New-Item -ItemType Directory -Force build/dist | Out-Null
+          $out = (Resolve-Path build/dist).Path
+          $zip = (Get-ChildItem packages/7-Zip.CommandLine.*/tools/7za.exe | Select-Object -First 1).FullName
+          if (-not $zip) { throw '7za.exe missing' }
+          $version = '2.4.0-beta.3-GDrive.1'
+          Copy-Item KeeAnywhere/bin/Release/KeeAnywhere.plgx "$out/KeeAnywhere-GDrive-$version.plgx"
+          Push-Location KeeAnywhere/bin/Release
+          & $zip a -tzip "$out/KeeAnywhere-GDrive-$version.zip" '-x!*.plgx' '-x!*.pdb' '-x!*.xml' '-x!*.config' '-x!KeePass.*'
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw 'ZIP failed' }
+          Get-ChildItem $out -File | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
+            "$($_.Name) : $($_.Length) bytes; SHA256 $hash" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KeeAnywhere-GDrive-2.4-beta.3-candidate-dummy-keys
+          path: build/dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: gdrive-build-log
+          path: build.log
+          if-no-files-found: ignore

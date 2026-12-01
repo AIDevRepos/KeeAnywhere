@@ -9,7 +9,6 @@ using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using Amazon.S3;
 using KeePass;
 using KeePass.UI;
 using KeePassLib.Utility;
@@ -84,7 +83,6 @@ namespace KeeAnywhere
             string message = null;
             string summary = null;
 
-            var s3Exception = exceptions.OfType<AmazonS3Exception>().FirstOrDefault();
             var googleException = exceptions.OfType<Google.GoogleApiException>().FirstOrDefault();
             var networkException = exceptions.FirstOrDefault(e => e is HttpRequestException || e is WebException || e is SocketException);
             // HttpClient reports a timeout as TaskCanceledException
@@ -92,12 +90,7 @@ namespace KeeAnywhere
             var authException = exceptions.FirstOrDefault(IsAuthorizationError);
             var azureAuthException = exceptions.FirstOrDefault(IsAzureAuthenticationError);
 
-            if (s3Exception != null)
-            {
-                message = GetS3Message(s3Exception);
-                summary = string.Format("AmazonS3Exception, HTTP {0}, {1}", (int)s3Exception.StatusCode, s3Exception.ErrorCode);
-            }
-            else if (authException != null)
+            if (authException != null)
             {
                 // e.g. expired or revoked token (#106)
                 message = "The authorization of this account is no longer valid (e.g. expired, revoked or the password was changed)." +
@@ -158,7 +151,7 @@ namespace KeeAnywhere
                 return true;
 
             // HTTP 401 (e.g. OneDrive, Google Drive, Box, HiDrive) - not for S3 and Azure, which use access keys
-            return !(ex is AmazonS3Exception) && typeName != "StorageException" && GetHttpStatusCode(ex) == 401;
+            return typeName != "StorageException" && GetHttpStatusCode(ex) == 401;
         }
 
         // Azure (Blob/File storage): wrong or expired access key or SAS token
@@ -219,25 +212,6 @@ namespace KeeAnywhere
         public static string GetDetails(Exception ex)
         {
             return ex == null ? string.Empty : ex.ToString();
-        }
-
-        private static string GetS3Message(AmazonS3Exception ex)
-        {
-            switch (ex.ErrorCode)
-            {
-                case "AccessDenied":
-                    return "Access denied by Amazon S3 - the user has no permission for this action. Please check the IAM policy and the bucket name." +
-                           Environment.NewLine + Environment.NewLine + ex.Message;
-                case "NoSuchBucket":
-                    return "The bucket does not exist. Please check the bucket name.";
-                case "NoSuchKey":
-                    return "The file does not exist.";
-                case "InvalidAccessKeyId":
-                case "SignatureDoesNotMatch":
-                    return "The access key or the secret key is wrong. Please check the account settings.";
-                default:
-                    return ex.Message;
-            }
         }
 
         private static string GetGoogleMessage(Google.GoogleApiException ex)
