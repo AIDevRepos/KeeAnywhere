@@ -30,16 +30,48 @@ jobs:
           if ($asm.GetManifestResourceNames() -notcontains 'KeeAnywhere.PluginResources.resources') { throw 'Plugin resource identity missing' }
           $unwanted = Get-ChildItem $dir -Filter '*.dll' | Where-Object { $_.Name -match '^(AWSSDK\.|Azure\.Core|BouncyCastle|Box\.V2|Dropbox\.Api|Google\.Cloud\.Storage|Google\.Apis\.Storage|Kyrodan\.HiDrive|Microsoft\.Azure\.|Microsoft\.Graph|Microsoft\.Kiota)' }
           if ($unwanted) { throw "Unexpected provider DLL: $($unwanted.Name -join ', ')" }
-          $oidc = [Reflection.Assembly]::LoadFrom((Join-Path $dir 'IdentityModel.OidcClient.dll'))
-          $options = [Activator]::CreateInstance($oidc.GetType('IdentityModel.OidcClient.OidcClientOptions', $true))
-          if ($null -eq $options) { throw 'OIDC options could not be instantiated' }
+          # Run in a fresh .NET Framework process with the plugin directory as the app base.
+          # Exercise the actual KeeAnywhere assembly resolver before instantiating OIDC options.
+          $source = Join-Path $env:RUNNER_TEMP 'KeeAnywhereGDriveSmoke.cs'
+          $exe = Join-Path $dir 'KeeAnywhereGDriveSmoke.exe'
+          @'
+          using System;
+          using System.Reflection;
+          public static class Smoke
+          {
+              public static int Main()
+              {
+                  try
+                  {
+                      var plugin = Assembly.Load("KeeAnywhere");
+                      var ext = plugin.GetType("KeeAnywhere.KeeAnywhereExt", true);
+                      ext.GetMethod("FixDependencyLoading", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
+                      var oidc = Assembly.Load("IdentityModel.OidcClient");
+                      var options = Activator.CreateInstance(oidc.GetType("IdentityModel.OidcClient.OidcClientOptions", true));
+                      if (options == null) throw new Exception("OIDC options could not be instantiated");
+                      Console.WriteLine("Actual plugin assembly resolver and OIDC constructor passed");
+                      return 0;
+                  }
+                  catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+              }
+          }
+          '@ | Set-Content -Encoding UTF8 $source
+          try {
+            $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+            & $csc /nologo /target:exe "/out:$exe" $source
+            if ($LASTEXITCODE -ne 0) { throw 'Smoke harness compile failed' }
+            & $exe
+            if ($LASTEXITCODE -ne 0) { throw 'Plugin resolver/OIDC constructor failed' }
+          } finally {
+            Remove-Item $exe -ErrorAction SilentlyContinue
+          }
       - name: Package candidate
         run: |
           New-Item -ItemType Directory -Force build/dist | Out-Null
           $out = (Resolve-Path build/dist).Path
           $zip = (Get-ChildItem packages/7-Zip.CommandLine.*/tools/7za.exe | Select-Object -First 1).FullName
           if (-not $zip) { throw '7za.exe missing' }
-          $version = '2.4.0-beta.3-GDrive.1'
+          $version = (Select-String -Path KeeAnywhere/Properties/AssemblyInfo.cs -Pattern '^\[assembly: AssemblyInformationalVersion\("([^"]+)"\)\]').Matches[0].Groups[1].Value
           Copy-Item KeeAnywhere/bin/Release/KeeAnywhere.plgx "$out/KeeAnywhere-GDrive-$version.plgx"
           Push-Location KeeAnywhere/bin/Release
           & $zip a -tzip "$out/KeeAnywhere-GDrive-$version.zip" '-x!*.plgx' '-x!*.pdb' '-x!*.xml' '-x!*.config' '-x!KeePass.*'
