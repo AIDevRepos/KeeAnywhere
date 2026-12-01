@@ -65,7 +65,8 @@ jobs:
           } finally {
             Remove-Item $exe -ErrorAction SilentlyContinue
           }
-      - name: Package candidate
+      # CI validation only: no Actions artifact uploads, including on failure.
+      - name: Measure candidate packages (runner only)
         run: |
           New-Item -ItemType Directory -Force build/dist | Out-Null
           $out = (Resolve-Path build/dist).Path
@@ -82,14 +83,3 @@ jobs:
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash
             "$($_.Name) : $($_.Length) bytes; SHA256 $hash" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: KeeAnywhere-GDrive-2.4-beta.3-candidate-dummy-keys
-          path: build/dist
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: gdrive-build-log
-          path: build.log
-          if-no-files-found: ignore
